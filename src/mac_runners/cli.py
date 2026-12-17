@@ -156,13 +156,20 @@ def ensure_user(s: Sys, user: str) -> None:
         raise UsageError(f"sysadminctl did not create the user {user}")
 
 
+def grant_read(s: Sys, me: str, path: str, recursive: bool) -> None:
+    """Give the owner read access to path (once). Recursive only on a runner folder: macOS
+    refuses ACL changes under a home's Library (Mail, ContainerManager, ...)."""
+    if f"user:{me} allow" in s.read(["sudo", "ls", "-led", path]).out:
+        return
+    s.do(["sudo", "chmod", *(["-R"] if recursive else []), "+a", acl_entry(me), path])
+
+
 def harden_home(s: Sys, user: str, me: str) -> None:
-    """The runner's home: closed to everyone (other runners too) but readable by the owner."""
+    """The runner's home: closed to everyone (other runners too); the owner may pass through it,
+    and new folders in it (the runner folders) inherit the owner's read access."""
     home = f"/Users/{user}"
     s.do(["sudo", "chmod", "700", home])
-    listing = s.read(["sudo", "ls", "-led", home]).out
-    if f"user:{me} allow" not in listing:
-        s.do(["sudo", "chmod", "-R", "+a", acl_entry(me), home])
+    grant_read(s, me, home, recursive=False)
 
 
 def fetch_runner(s: Sys, asset) -> Path:
@@ -259,6 +266,7 @@ def add_mac(s: Sys, reg: Registry, repo: str, name: str, user: str, labels: list
         s.do(in_dir(user, directory, "./config.sh", "--url", f"https://github.com/{repo}", "--token", token,
                     "--name", name, "--labels", ",".join(labels), "--unattended", "--replace", "--work", "_work"))
     write_path_file(s, user, directory)
+    grant_read(s, me, directory, recursive=True)
     install_daemon(s, label, user, directory)
     monitor_add(s, directory)
     return Entry(repo=repo, kind="mac", name=name, user=user, directory=directory, label=label, labels=labels)
@@ -280,6 +288,7 @@ def adopt_mac(s: Sys, reg: Registry, repo: str, directory: str, user: str) -> En
     check_owner_home(s)
     harden_home(s, user, me)
     write_path_file(s, user, directory)
+    grant_read(s, me, directory, recursive=True)
     install_daemon(s, label, user, directory)
     monitor_add(s, directory)
     return Entry(repo=repo, kind="mac", name=name, user=user, directory=directory, label=label)

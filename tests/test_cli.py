@@ -81,8 +81,11 @@ def test_add_mac_new_user(env):
     assert cli.main(["add", "umaxfun/orbit"], s=s, reg=env) == 0
     argvs = s.argvs()
     assert s.index("sudo", "sysadminctl", "-addUser", "ghr-orbit") < s.index("sudo", "-u", "ghr-orbit", "-H", "tar")
-    assert ["sudo", "chmod", "-R", "+a", cli.acl_entry("owner"), "/Users/ghr-orbit"] in argvs
     d = "/Users/ghr-orbit/runners/umaxfun-orbit-mikes-macbook-pro-mac"
+    # The home gets the ACL without -R (macOS refuses it under Library); the runner folder with -R.
+    assert ["sudo", "chmod", "+a", cli.acl_entry("owner"), "/Users/ghr-orbit"] in argvs
+    assert ["sudo", "chmod", "-R", "+a", cli.acl_entry("owner"), d] in argvs
+    assert not any(a[:3] == ["sudo", "chmod", "-R"] and a[-1] == "/Users/ghr-orbit" for a in argvs)
     tar_call = s.calls[s.index("sudo", "-u", "ghr-orbit", "-H", "tar")]
     assert tar_call[0][-1] == d and tar_call[1] == TARBALL
     config = argvs[s.index("sudo", "-u", "ghr-orbit", "-H", "/bin/sh")]
@@ -161,6 +164,9 @@ def test_adopt(env):
     assert p["UserName"] == "orbitci" and p["WorkingDirectory"] == "/Users/orbitci/actions-runner"
     e = Registry(env.path).find("umaxfun/orbit")[0]
     assert (e.name, e.user, e.label) == ("orbit-mac", "orbitci", label)
+    argvs = s.argvs()
+    assert ["sudo", "chmod", "+a", cli.acl_entry("owner"), "/Users/orbitci"] in argvs
+    assert ["sudo", "chmod", "-R", "+a", cli.acl_entry("owner"), "/Users/orbitci/actions-runner"] in argvs
 
 
 def test_add_linux_token_not_in_argv(env):
