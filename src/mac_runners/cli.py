@@ -373,7 +373,8 @@ def cmd_add(a, s: Sys, reg: Registry) -> int:
     if not s.dry_run:
         reg.put(e)
         reg.save()
-    builtin = "self-hosted, macOS" if a.kind == "mac" else "self-hosted, Linux"
+    arch = "ARM64" if arch_of(platform.machine()) == "arm64" else "X64"
+    builtin = f"self-hosted, {'macOS' if a.kind == 'mac' else 'Linux'}, {arch}"
     print(f"{e.repo}: runner {e.name} ({e.kind}) added. In a workflow: "
           f"runs-on: [{builtin}, {', '.join(labels) or '...'}]")
     return 0
